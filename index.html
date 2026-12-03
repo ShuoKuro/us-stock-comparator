@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="在本機比較兩份股票表格，找出 US code table 缺少的美國股票並匯出 Excel。">
+  <title>美股代碼差集分析</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --navy: #102a43;
+      --blue: #2167d5;
+      --blue-dark: #174ea6;
+      --blue-soft: #edf4ff;
+      --ink: #243b53;
+      --muted: #627d98;
+      --line: #d9e2ec;
+      --surface: #ffffff;
+      --background: #f4f7fb;
+      --green: #087f5b;
+      --green-soft: #e6f6f0;
+      --red: #c92a2a;
+      --red-soft: #fff0f0;
+      --amber: #9c6500;
+      --amber-soft: #fff7df;
+      --shadow: 0 12px 36px rgba(16, 42, 67, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.6;
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: 0.5; }
+    .container { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+    header {
+      background: linear-gradient(125deg, #102a43 0%, #173f67 62%, #1b5388 100%);
+      color: white;
+      padding: 46px 0 76px;
+    }
+    .header-row { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+    .eyebrow { color: #9cc3ef; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; margin: 0 0 8px; }
+    h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.02em; }
+    .subtitle { color: #d5e5f5; max-width: 680px; margin: 0; font-size: 16px; }
+    .privacy {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.08);
+      padding: 8px 13px;
+      border-radius: 999px;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    .privacy-dot { width: 8px; height: 8px; background: #69dbb1; border-radius: 50%; }
+    main { margin-top: -38px; padding-bottom: 48px; }
+    .panel { background: var(--surface); border: 1px solid rgba(217,226,236,0.8); border-radius: 16px; box-shadow: var(--shadow); }
+    .upload-panel { padding: 28px; }
+    .section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .step-number { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 8px; background: var(--blue-soft); color: var(--blue); font-weight: 750; font-size: 14px; }
+    h2 { font-size: 20px; line-height: 1.4; margin: 0; color: var(--navy); }
+    .section-note { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .file-card { min-width: 0; }
+    .file-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+    .file-label strong { color: var(--navy); font-size: 15px; }
+    .file-tag { color: var(--muted); font-size: 12px; background: var(--background); border-radius: 5px; padding: 2px 8px; }
+    .dropzone {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      min-height: 174px;
+      padding: 22px;
+      border: 1.5px dashed #9fb3c8;
+      border-radius: 12px;
+      background: #fafcff;
+      text-align: center;
+      transition: border-color 160ms, background 160ms, transform 160ms;
+      cursor: pointer;
+    }
+    .dropzone:hover, .dropzone:focus-visible, .dropzone.dragging { border-color: var(--blue); background: var(--blue-soft); outline: none; }
+    .dropzone.dragging { transform: translateY(-2px); }
+    .dropzone.loaded { border-style: solid; border-color: #91cfba; background: #f7fcfa; }
+    .upload-icon { width: 38px; height: 38px; color: var(--blue); margin-bottom: 10px; }
+    .drop-title { font-weight: 650; color: var(--navy); }
+    .drop-hint { color: var(--muted); font-size: 12px; margin-top: 5px; }
+    .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .file-meta { display: none; margin-top: 10px; padding: 11px 13px; border-radius: 9px; background: var(--green-soft); color: var(--green); font-size: 13px; overflow-wrap: anywhere; }
+    .file-meta.visible { display: block; }
+    .file-meta.error { background: var(--red-soft); color: var(--red); }
+    .actions { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
+    .options { display: flex; flex-direction: column; gap: 3px; }
+    .check-label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+    .check-label input { accent-color: var(--blue); width: 16px; height: 16px; }
+    .options small { color: var(--muted); padding-left: 24px; }
+    .action-buttons { display: flex; gap: 10px; }
+    .btn { border: 0; border-radius: 9px; padding: 11px 20px; font-weight: 650; font-size: 14px; transition: background 150ms, transform 150ms; }
+    .btn:not(:disabled):active { transform: translateY(1px); }
+    .btn-primary { color: white; background: var(--blue); }
+    .btn-primary:not(:disabled):hover { background: var(--blue-dark); }
+    .btn-secondary { color: var(--ink); background: white; border: 1px solid var(--line); }
+    .btn-secondary:hover { background: var(--background); }
+    .status { min-height: 25px; margin-top: 13px; color: var(--muted); font-size: 13px; }
+    .status.error { color: var(--red); }
+    .status.success { color: var(--green); }
+    .results { display: none; margin-top: 24px; overflow: hidden; }
+    .results.visible { display: block; }
+    .results-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 28px; border-bottom: 1px solid var(--line); }
+    .results-header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+    .stat { padding: 23px 28px; border-right: 1px solid var(--line); }
+    .stat:last-child { border-right: 0; }
+    .stat-label { font-size: 13px; color: var(--muted); }
+    .stat-value { font-size: 29px; color: var(--navy); line-height: 1.3; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .stat-value.missing { color: var(--red); }
+    .stat-value.extra { color: var(--amber); }
+    .table-section { padding: 0 28px 26px; }
+    .table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0 15px; }
+    .tabs { display: flex; gap: 6px; background: var(--background); padding: 4px; border-radius: 9px; }
+    .tab { border: 0; border-radius: 6px; color: var(--muted); padding: 7px 12px; background: transparent; font-size: 13px; }
+    .tab.active { color: var(--blue-dark); background: white; box-shadow: 0 1px 4px rgba(16,42,67,0.1); font-weight: 650; }
+    .search { width: min(280px, 100%); padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); outline: none; }
+    .search:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+    .table-wrap { overflow: auto; max-height: 460px; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+    th { position: sticky; top: 0; z-index: 1; background: #f0f4f8; color: var(--navy); text-align: left; font-weight: 650; }
+    th, td { padding: 10px 13px; border-bottom: 1px solid #e8eef4; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+    tbody tr:hover { background: #f8fbff; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .empty-row { text-align: center; color: var(--muted); padding: 35px; }
+    .table-note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+    details { margin-top: 24px; padding: 20px 28px; }
+    summary { cursor: pointer; color: var(--navy); font-weight: 650; }
+    .method-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 18px; }
+    .method-item { background: var(--background); border-radius: 10px; padding: 16px; }
+    .method-item strong { display: block; color: var(--blue-dark); margin-bottom: 5px; }
+    .method-item p { margin: 0; font-size: 13px; color: var(--muted); }
+    code { font-family: "SFMono-Regular", Consolas, monospace; background: #eaf0f6; border-radius: 4px; padding: 1px 5px; color: #174ea6; }
+    footer { text-align: center; color: var(--muted); font-size: 12px; padding-bottom: 28px; }
+    @media (max-width: 760px) {
+      .container { width: min(100% - 24px, 1180px); }
+      header { padding: 30px 0 65px; }
+      .header-row { flex-direction: column; }
+      .upload-panel { padding: 20px; }
+      .upload-grid, .method-grid { grid-template-columns: 1fr; }
+      .actions, .results-header, .table-toolbar { align-items: stretch; flex-direction: column; }
+      .action-buttons { flex-direction: column; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .stat:nth-child(2) { border-right: 0; }
+      .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+      .stat { padding: 18px 20px; }
+      .results-header, .table-section { padding-left: 20px; padding-right: 20px; }
+      .search { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container header-row">
+      <div>
+        <p class="eyebrow">US EQUITY SYMBOL COMPARATOR</p>
+        <h1>美股代碼差集分析</h1>
+        <p class="subtitle">比較 NDAQ 來源與 US code table，快速找出尚未收錄的美國股票，並匯出完整分析報告。</p>
+      </div>
+      <div class="privacy"><span class="privacy-dot"></span>本機處理・資料不上傳</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="panel upload-panel" aria-labelledby="upload-title">
+      <div class="section-heading">
+        <span class="step-number">1</span>
+        <div>
+          <h2 id="upload-title">選擇兩份表格</h2>
+          <p class="section-note">支援 CSV、XLSX、XLS；兩份檔案都必須包含 symbol 欄位。</p>
+        </div>
+      </div>
+      <div class="upload-grid">
+        <div class="file-card">
+          <div class="file-label"><strong>來源表格</strong><span class="file-tag">例如 NDAQ-TS.csv</span></div>
+          <label class="dropzone" id="source-zone" for="source-input" tabindex="0">
+            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+            <span class="drop-title">拖曳檔案到這裡，或點擊選擇</span>
+            <span class="drop-hint">以此表格為基準，找出另一份缺少的代號</span>
+          </label>
+          <input class="file-input" id="source-input" type="file" accept=".csv,.xlsx,.xls">
+          <div class="file-meta" id="source-meta" role="status"></div>
+        </div>
+        <div class="file-card">
+          <div class="file-label"><strong>US code table</strong><span class="file-tag">例如 us_codetable.xlsx</span></div>
+          <label class="dropzone" id="target-zone" for="target-input" tabindex="0">
+            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+            <span class="drop-title">拖曳檔案到這裡，或點擊選擇</span>
+            <span class="drop-hint">要檢查是否缺少股票的代碼表</span>
+          </label>
+          <input class="file-input" id="target-input" type="file" accept=".csv,.xlsx,.xls">
+          <div class="file-meta" id="target-meta" role="status"></div>
+        </div>
+      </div>
+      <div class="actions">
+        <div class="options">
+          <label class="check-label"><input id="ignore-case" type="checkbox" checked>比對時忽略大小寫</label>
+          <small>永遠去除代號前後空白；不會自行改寫點號或連字號。</small>
+        </div>
+        <div class="action-buttons">
+          <button class="btn btn-secondary" id="reset-button" type="button">清除重設</button>
+          <button class="btn btn-primary" id="compare-button" type="button" disabled>開始比對</button>
+        </div>
+      </div>
+      <div class="status" id="status" aria-live="polite"></div>
+    </section>
+
+    <section class="panel results" id="results" aria-labelledby="results-title">
+      <div class="results-header">
+        <div class="section-heading" style="margin:0">
+          <span class="step-number">2</span>
+          <div>
+            <h2 id="results-title">比對結果</h2>
+            <p id="result-caption"></p>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="download-button" type="button">下載分析 Excel</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="stat-label">來源唯一代號</div><div class="stat-value" id="source-count">0</div></div>
+        <div class="stat"><div class="stat-label">US 唯一代號</div><div class="stat-value" id="target-count">0</div></div>
+        <div class="stat"><div class="stat-label">US 缺少</div><div class="stat-value missing" id="missing-count">0</div></div>
+        <div class="stat"><div class="stat-label">US 多出</div><div class="stat-value extra" id="extra-count">0</div></div>
+      </div>
+      <div class="table-section">
+        <div class="table-toolbar">
+          <div class="tabs" role="tablist" aria-label="結果類型">
+            <button class="tab active" id="missing-tab" type="button" role="tab" aria-selected="true">US 缺少的股票</button>
+            <button class="tab" id="extra-tab" type="button" role="tab" aria-selected="false">US 多出的股票</button>
+          </div>
+          <input class="search" id="search-input" type="search" placeholder="搜尋目前結果…" aria-label="搜尋目前結果">
+        </div>
+        <div class="table-wrap" id="table-wrap"></div>
+        <p class="table-note" id="table-note"></p>
+      </div>
+    </section>
+
+    <details class="panel">
+      <summary>這個工具如何判斷缺少的股票？</summary>
+      <div class="method-grid">
+        <div class="method-item"><strong>1. 讀取代號</strong><p>自動尋找工作表中的 <code>symbol</code> 欄位，去除前後空白，可選擇忽略大小寫。</p></div>
+        <div class="method-item"><strong>2. 計算差集</strong><p>建立兩組唯一代號，計算「來源 − US」及「US − 來源」，不把空值當成股票。</p></div>
+        <div class="method-item"><strong>3. 匯出報告</strong><p>產生 Summary、缺少清單及多出清單三個工作表，保留該代號在原檔中的完整資料列。</p></div>
+      </div>
+    </details>
+  </main>
+  <footer>所有解析與比對皆在你的瀏覽器完成，不會將表格傳送到伺服器。</footer>
+
+  <script src="./xlsx.full.min.js"></script>
+  <script>
+    const state = { source: null, target: null, result: null, activeTab: 'missing', tokens: { source: 0, target: 0 } };
+    const $ = id => document.getElementById(id);
+    const number = new Intl.NumberFormat('zh-Hant');
+    const maxPreviewRows = 300;
+
+    function setStatus(message, type = '') {
+      $('status').textContent = message;
+      $('status').className = `status ${type}`;
+    }
+
+    function setMeta(kind, message, error = false) {
+      const meta = $(`${kind}-meta`);
+      meta.textContent = message;
+      meta.className = `file-meta visible${error ? ' error' : ''}`;
+      $(`${kind}-zone`).classList.toggle('loaded', !error);
+    }
+
+    function normalizeSymbol(value) {
+      const symbol = String(value ?? '').replace(/^\uFEFF/, '').trim();
+      return $('ignore-case').checked ? symbol.toUpperCase() : symbol;
+    }
+
+    function locateSymbolHeader(workbook) {
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+        const limit = Math.min(rows.length, 20);
+        for (let rowIndex = 0; rowIndex < limit; rowIndex++) {
+          const symbolIndex = rows[rowIndex].findIndex(cell => String(cell ?? '').replace(/^\uFEFF/, '').trim().toLowerCase() === 'symbol');
+          if (symbolIndex !== -1) return { sheetName, rows, rowIndex, symbolIndex };
+        }
+      }
+      throw new Error('找不到 symbol 欄位。請確認檔案的前 20 列內有欄位標題。');
+    }
+
+    async function parseFile(file) {
+      if (!/\.(csv|xlsx|xls)$/i.test(file.name)) throw new Error('格式不支援，請選擇 CSV、XLSX 或 XLS 檔案。');
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false, raw: /\.csv$/i.test(file.name) });
+      const located = locateSymbolHeader(workbook);
+      const headerRow = located.rows[located.rowIndex];
+      const seen = new Map();
+      const headers = headerRow.map((header, index) => {
+        const base = String(header ?? '').trim() || `Column ${index + 1}`;
+        const count = (seen.get(base) || 0) + 1;
+        seen.set(base, count);
+        return count === 1 ? base : `${base}_${count}`;
+      });
+      const records = [];
+      const bySymbol = new Map();
+      let blankSymbols = 0;
+      let duplicateRows = 0;
+      for (let index = located.rowIndex + 1; index < located.rows.length; index++) {
+        const row = located.rows[index];
+        if (!row.some(cell => String(cell ?? '').trim() !== '')) continue;
+        const record = {};
+        headers.forEach((header, column) => { record[header] = row[column] ?? ''; });
+        const normalized = normalizeSymbol(row[located.symbolIndex]);
+        records.push(record);
+        if (!normalized) {
+          blankSymbols++;
+        } else if (bySymbol.has(normalized)) {
+          duplicateRows++;
+        } else {
+          bySymbol.set(normalized, { record, rowNumber: index + 1 });
+        }
+      }
+      if (!bySymbol.size) throw new Error('symbol 欄位中沒有可用的股票代號。');
+      return { file, sheetName: located.sheetName, headers, records, bySymbol, blankSymbols, duplicateRows };
+    }
+
+    async function loadFile(kind, file) {
+      if (!file) return;
+      const token = ++state.tokens[kind];
+      state[kind] = null;
+      state.result = null;
+      $('results').classList.remove('visible');
+      $('compare-button').disabled = true;
+      setMeta(kind, `正在讀取 ${file.name}…`);
+      setStatus('正在解析表格，請稍候…');
+      try {
+        await new Promise(resolve => setTimeout(resolve, 30));
+        const data = await parseFile(file);
+        if (token !== state.tokens[kind]) return;
+        state[kind] = data;
+        const duplicateNote = data.duplicateRows ? `；重複代號 ${number.format(data.duplicateRows)} 列` : '';
+        setMeta(kind, `${file.name}｜${number.format(data.records.length)} 筆資料｜${number.format(data.bySymbol.size)} 個唯一代號${duplicateNote}`);
+        updateReadyState();
+      } catch (error) {
+        if (token !== state.tokens[kind]) return;
+        setMeta(kind, `${file.name}：${error.message}`, true);
+        setStatus(`無法讀取檔案：${error.message}`, 'error');
+        updateReadyState();
+      }
+    }
+
+    function updateReadyState() {
+      const ready = Boolean(state.source && state.target);
+      $('compare-button').disabled = !ready;
+      if (ready) setStatus('兩份表格已就緒，可以開始比對。', 'success');
+      else if (state.source || state.target) setStatus('請再選擇另一份表格。');
+      else if (!$('status').classList.contains('error')) setStatus('');
+    }
+
+    function compare() {
+      if (!state.source || !state.target) return;
+      try {
+        const missing = [];
+        const extra = [];
+        const matched = [];
+        for (const [symbol, entry] of state.source.bySymbol) {
+          if (state.target.bySymbol.has(symbol)) matched.push(symbol);
+          else missing.push({ symbol, ...entry });
+        }
+        for (const [symbol, entry] of state.target.bySymbol) {
+          if (!state.source.bySymbol.has(symbol)) extra.push({ symbol, ...entry });
+        }
+        missing.sort((a, b) => a.symbol.localeCompare(b.symbol));
+        extra.sort((a, b) => a.symbol.localeCompare(b.symbol));
+        state.result = { missing, extra, matched };
+        state.activeTab = 'missing';
+        $('search-input').value = '';
+        $('source-count').textContent = number.format(state.source.bySymbol.size);
+        $('target-count').textContent = number.format(state.target.bySymbol.size);
+        $('missing-count').textContent = number.format(missing.length);
+        $('extra-count').textContent = number.format(extra.length);
+        $('result-caption').textContent = `${state.source.file.name} 與 ${state.target.file.name}｜共同代號 ${number.format(matched.length)} 個`;
+        setActiveTab('missing');
+        $('results').classList.add('visible');
+        setStatus(`比對完成：US code table 缺少 ${number.format(missing.length)} 個股票代號。`, 'success');
+        $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (error) {
+        setStatus(`比對失敗：${error.message}`, 'error');
+      }
+    }
+
+    function setActiveTab(tab) {
+      state.activeTab = tab;
+      for (const name of ['missing', 'extra']) {
+        const active = name === tab;
+        $(`${name}-tab`).classList.toggle('active', active);
+        $(`${name}-tab`).setAttribute('aria-selected', String(active));
+      }
+      renderTable();
+    }
+
+    function renderTable() {
+      if (!state.result) return;
+      const kind = state.activeTab;
+      const data = state.result[kind];
+      const source = kind === 'missing' ? state.source : state.target;
+      const query = $('search-input').value.trim().toLowerCase();
+      const filtered = query ? data.filter(item => source.headers.some(header => String(item.record[header] ?? '').toLowerCase().includes(query))) : data;
+      const visible = filtered.slice(0, maxPreviewRows);
+      const wrap = $('table-wrap');
+      wrap.replaceChildren();
+      const table = document.createElement('table');
+      const thead = document.createElement('thead');
+      const headerLine = document.createElement('tr');
+      for (const header of source.headers) {
+        const th = document.createElement('th');
+        th.textContent = header;
+        headerLine.appendChild(th);
+      }
+      thead.appendChild(headerLine);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      if (!visible.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = source.headers.length;
+        cell.className = 'empty-row';
+        cell.textContent = query ? '沒有符合搜尋條件的資料。' : '沒有差異，這個清單是空的。';
+        row.appendChild(cell);
+        tbody.appendChild(row);
+      } else {
+        for (const item of visible) {
+          const row = document.createElement('tr');
+          for (const header of source.headers) {
+            const cell = document.createElement('td');
+            const value = String(item.record[header] ?? '');
+            cell.textContent = value;
+            cell.title = value;
+            row.appendChild(cell);
+          }
+          tbody.appendChild(row);
+        }
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      const label = kind === 'missing' ? 'US 缺少' : 'US 多出';
+      const filterNote = query ? `，搜尋後 ${number.format(filtered.length)} 筆` : '';
+      const limitNote = filtered.length > maxPreviewRows ? `；畫面只顯示前 ${number.format(maxPreviewRows)} 筆，Excel 會包含全部` : '';
+      $('table-note').textContent = `${label}共 ${number.format(data.length)} 個唯一代號${filterNote}${limitNote}。相同代號若有多列，清單保留原檔第一列。`;
+    }
+
+    function addSheet(workbook, name, entries, source) {
+      const rows = entries.map(item => source.headers.map(header => item.record[header] ?? ''));
+      const sheet = XLSX.utils.aoa_to_sheet([source.headers, ...rows]);
+      if (source.headers.length) sheet['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: source.headers.length - 1 } }) };
+      sheet['!cols'] = source.headers.map((header, column) => {
+        const lengths = [String(header).length, ...rows.slice(0, 500).map(row => String(row[column] ?? '').length)];
+        return { wch: Math.min(Math.max(...lengths) + 2, 42) };
+      });
+      XLSX.utils.book_append_sheet(workbook, sheet, name);
+    }
+
+    function downloadExcel() {
+      if (!state.result) return;
+      try {
+        const workbook = XLSX.utils.book_new();
+        const summaryRows = [
+          ['項目', '結果'],
+          ['產生時間', new Date().toLocaleString('zh-Hant')],
+          ['來源檔案', state.source.file.name],
+          ['US code table 檔案', state.target.file.name],
+          ['來源資料列數', state.source.records.length],
+          ['US 資料列數', state.target.records.length],
+          ['來源唯一代號數', state.source.bySymbol.size],
+          ['US 唯一代號數', state.target.bySymbol.size],
+          ['共同代號數', state.result.matched.length],
+          ['US 缺少代號數', state.result.missing.length],
+          ['US 多出代號數', state.result.extra.length],
+          ['缺少代號', state.result.missing.map(item => item.symbol).join(', ')],
+          ['比對規則', `去除前後空白；${$('ignore-case').checked ? '忽略大小寫' : '區分大小寫'}；每個唯一代號保留原檔第一列`]
+        ];
+        const summary = XLSX.utils.aoa_to_sheet(summaryRows);
+        summary['!cols'] = [{ wch: 24 }, { wch: 100 }];
+        XLSX.utils.book_append_sheet(workbook, summary, 'Summary');
+        addSheet(workbook, 'Missing in us_codetable', state.result.missing, state.source);
+        addSheet(workbook, 'Extra in us_codetable', state.result.extra, state.target);
+        XLSX.writeFile(workbook, 'NDAQ_US_codetable_comparison.xlsx', { compression: true });
+        setStatus('分析 Excel 已產生，包含 Summary、缺少清單及多出清單。', 'success');
+      } catch (error) {
+        setStatus(`匯出失敗：${error.message}`, 'error');
+      }
+    }
+
+    function reset() {
+      state.tokens.source++;
+      state.tokens.target++;
+      state.source = null;
+      state.target = null;
+      state.result = null;
+      for (const kind of ['source', 'target']) {
+        $(`${kind}-input`).value = '';
+        $(`${kind}-meta`).className = 'file-meta';
+        $(`${kind}-meta`).textContent = '';
+        $(`${kind}-zone`).classList.remove('loaded', 'dragging');
+      }
+      $('compare-button').disabled = true;
+      $('results').classList.remove('visible');
+      $('search-input').value = '';
+      $('table-wrap').replaceChildren();
+      setStatus('');
+    }
+
+    function setupDropzone(kind) {
+      const zone = $(`${kind}-zone`);
+      const input = $(`${kind}-input`);
+      input.addEventListener('change', () => loadFile(kind, input.files[0]));
+      zone.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          input.click();
+        }
+      });
+      for (const eventName of ['dragenter', 'dragover']) {
+        zone.addEventListener(eventName, event => {
+          event.preventDefault();
+          zone.classList.add('dragging');
+        });
+      }
+      for (const eventName of ['dragleave', 'drop']) {
+        zone.addEventListener(eventName, event => {
+          event.preventDefault();
+          zone.classList.remove('dragging');
+        });
+      }
+      zone.addEventListener('drop', event => loadFile(kind, event.dataTransfer.files[0]));
+    }
+
+    setupDropzone('source');
+    setupDropzone('target');
+    $('compare-button').addEventListener('click', compare);
+    $('download-button').addEventListener('click', downloadExcel);
+    $('reset-button').addEventListener('click', reset);
+    $('missing-tab').addEventListener('click', () => setActiveTab('missing'));
+    $('extra-tab').addEventListener('click', () => setActiveTab('extra'));
+    $('search-input').addEventListener('input', renderTable);
+    $('ignore-case').addEventListener('change', () => {
+      if (state.source || state.target) {
+        setStatus('大小寫設定已變更，請重新選擇兩份檔案以套用新規則。');
+        state.source = null;
+        state.target = null;
+        state.result = null;
+        $('compare-button').disabled = true;
+        $('results').classList.remove('visible');
+        for (const kind of ['source', 'target']) {
+          $(`${kind}-input`).value = '';
+          $(`${kind}-meta`).className = 'file-meta';
+          $(`${kind}-zone`).classList.remove('loaded');
+        }
+      }
+    });
+    if (typeof XLSX === 'undefined') setStatus('Excel 解析元件未載入，請確認 xlsx.full.min.js 與本頁放在同一資料夾。', 'error');
+  </script>
+</body>
+</html>
