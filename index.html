@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="美股代碼比對">
+  <meta name="description" content="比較資料 A 與資料 B 的美股代碼">
   <title>美股代碼比對</title>
   <style>
     :root {
@@ -18,6 +18,8 @@
       --line-strong: rgba(15, 23, 42, 0.14);
       --rose: #dc2626;
       --rose-soft: #fef2f2;
+      --cobalt: #2563eb;
+      --cobalt-soft: #eff6ff;
       --amber: #d97706;
       --amber-soft: #fffbeb;
       --emerald: #059669;
@@ -35,7 +37,7 @@
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    button, input { font: inherit; }
+    button, input, textarea { font: inherit; }
     button { cursor: pointer; }
     button:disabled { cursor: not-allowed; opacity: 0.45; }
     svg { display: block; }
@@ -56,7 +58,13 @@
     .upload-panel { padding: 24px; }
     .upload-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
     .file-card { min-width: 0; }
-    .file-label { display: block; margin: 0 0 10px; font-size: 13px; font-weight: 650; color: var(--ink); }
+    .file-card-header { min-height: 27px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .file-label { display: block; margin: 0; font-size: 13px; font-weight: 650; color: var(--ink); }
+    .mode-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #f1f5f9; }
+    .mode-button { min-height: 22px; padding: 1px 8px; border: 0; border-radius: 5px; color: var(--muted); background: transparent; font-size: 11px; font-weight: 570; transition: color 150ms ease, background 150ms ease, box-shadow 150ms ease; }
+    .mode-button:hover { color: var(--ink); }
+    .mode-button:focus-visible { outline: 2px solid rgba(15, 23, 42, 0.18); outline-offset: 1px; }
+    .mode-button.active { color: var(--ink); background: white; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.09); font-weight: 650; }
     .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
     .dropzone {
       min-height: 184px;
@@ -78,6 +86,13 @@
     .dropzone.loaded:hover { border-color: rgba(5, 150, 105, 0.55); background: #f7fdf9; }
     .dropzone.error { border-style: solid; border-color: rgba(220, 38, 38, 0.25); background: #fffdfd; }
     .dropzone.error:hover { border-color: rgba(220, 38, 38, 0.45); background: var(--rose-soft); }
+    .paste-panel { min-height: 184px; display: flex; flex-direction: column; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: #fbfcfe; transition: border-color 150ms ease, box-shadow 150ms ease; }
+    .paste-panel:focus-within { border-color: #94a3b8; box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.05); }
+    .json-input { width: 100%; flex: 1; min-height: 0; padding: 9px 10px; resize: none; border: 1px solid var(--line); border-radius: 8px; outline: none; color: var(--ink); background: white; font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 12px; line-height: 1.5; }
+    .json-input::placeholder { color: var(--faint); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+    .json-input:focus { border-color: #94a3b8; }
+    .paste-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 10px; }
+    .btn-compact { min-height: 32px; padding: 0 11px; border-radius: 7px; font-size: 12px; }
     .dropzone-content { width: 100%; min-width: 0; }
     .empty-content, .loading-content { display: flex; flex-direction: column; align-items: center; text-align: center; }
     .upload-icon-box {
@@ -159,7 +174,7 @@
     .stat:last-child { border-right: 0; }
     .stat-label { margin-bottom: 5px; color: var(--muted); font-size: 12px; }
     .stat-value { color: var(--ink); font-size: 28px; line-height: 1.2; font-weight: 680; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
-    .stat.missing .stat-value { color: var(--rose); }
+    .stat.missing .stat-value { color: var(--cobalt); }
     .stat.extra .stat-value { color: var(--amber); }
     .table-section { padding: 0 24px 24px; }
     .table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 0 14px; }
@@ -169,7 +184,7 @@
     .tab:focus-visible { outline: 2px solid rgba(15, 23, 42, 0.2); outline-offset: 1px; }
     .tab.active { color: var(--ink); background: white; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1); font-weight: 650; }
     .tab-count { min-width: 22px; padding: 1px 6px; border-radius: 999px; color: var(--muted); background: #e2e8f0; font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
-    #missing-tab.active .tab-count { color: var(--rose); background: var(--rose-soft); }
+    #missing-tab.active .tab-count { color: var(--cobalt); background: var(--cobalt-soft); }
     #extra-tab.active .tab-count { color: var(--amber); background: var(--amber-soft); }
     .search-shell { position: relative; width: min(280px, 100%); }
     .search-icon { position: absolute; top: 50%; left: 12px; width: 16px; height: 16px; color: var(--faint); pointer-events: none; transform: translateY(-50%); }
@@ -198,7 +213,8 @@
       main { padding: 20px 0 40px; }
       .upload-panel { padding: 18px; }
       .upload-grid { grid-template-columns: 1fr; gap: 16px; }
-      .dropzone { min-height: 154px; padding: 20px; }
+      .dropzone, .paste-panel { min-height: 154px; }
+      .dropzone { padding: 20px; }
       .actions { margin-top: 18px; padding-top: 18px; }
       .results-header, .stat { padding-left: 18px; padding-right: 18px; }
       .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -243,17 +259,23 @@
   </header>
 
   <main class="container">
-    <section class="panel upload-panel" aria-label="上傳表格">
+    <section class="panel upload-panel" aria-label="輸入資料">
       <div class="upload-grid">
         <div class="file-card">
-          <span class="file-label">來源表格</span>
+          <div class="file-card-header">
+            <span class="file-label">資料 A</span>
+            <div class="mode-switch" role="group" aria-label="資料 A 輸入方式">
+              <button class="mode-button active" id="source-file-mode" type="button" aria-pressed="true">檔案</button>
+              <button class="mode-button" id="source-json-mode" type="button" aria-pressed="false">貼上 JSON</button>
+            </div>
+          </div>
           <label class="dropzone" id="source-zone" for="source-input" tabindex="0">
             <span class="dropzone-content empty-content" id="source-empty">
               <span class="upload-icon-box">
                 <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
               </span>
               <span class="drop-title">拖曳或點擊上傳</span>
-              <span class="drop-caption">.csv / .xlsx / .xls</span>
+              <span class="drop-caption">.csv / .xlsx / .xls / .json</span>
             </span>
             <span class="dropzone-content loading-content" id="source-loading" hidden>
               <span class="spinner" aria-hidden="true"></span>
@@ -280,17 +302,30 @@
               <span class="replace-cue">重新選擇</span>
             </span>
           </label>
-          <input class="file-input" id="source-input" type="file" accept=".csv,.xlsx,.xls">
+          <div class="paste-panel" id="source-paste" hidden>
+            <textarea class="json-input" id="source-json-input" placeholder="按 Ctrl/Cmd+V 貼上 JSON" aria-label="資料 A JSON" spellcheck="false"></textarea>
+            <div class="paste-actions">
+              <button class="btn btn-ghost btn-compact" id="source-clipboard" type="button">從剪貼簿貼上</button>
+              <button class="btn btn-primary btn-compact" id="source-parse-json" type="button">解析</button>
+            </div>
+          </div>
+          <input class="file-input" id="source-input" type="file" accept=".csv,.xlsx,.xls,.json">
         </div>
         <div class="file-card">
-          <span class="file-label">US code table</span>
+          <div class="file-card-header">
+            <span class="file-label">資料 B</span>
+            <div class="mode-switch" role="group" aria-label="資料 B 輸入方式">
+              <button class="mode-button active" id="target-file-mode" type="button" aria-pressed="true">檔案</button>
+              <button class="mode-button" id="target-json-mode" type="button" aria-pressed="false">貼上 JSON</button>
+            </div>
+          </div>
           <label class="dropzone" id="target-zone" for="target-input" tabindex="0">
             <span class="dropzone-content empty-content" id="target-empty">
               <span class="upload-icon-box">
                 <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
               </span>
               <span class="drop-title">拖曳或點擊上傳</span>
-              <span class="drop-caption">.csv / .xlsx / .xls</span>
+              <span class="drop-caption">.csv / .xlsx / .xls / .json</span>
             </span>
             <span class="dropzone-content loading-content" id="target-loading" hidden>
               <span class="spinner" aria-hidden="true"></span>
@@ -317,7 +352,14 @@
               <span class="replace-cue">重新選擇</span>
             </span>
           </label>
-          <input class="file-input" id="target-input" type="file" accept=".csv,.xlsx,.xls">
+          <div class="paste-panel" id="target-paste" hidden>
+            <textarea class="json-input" id="target-json-input" placeholder="按 Ctrl/Cmd+V 貼上 JSON" aria-label="資料 B JSON" spellcheck="false"></textarea>
+            <div class="paste-actions">
+              <button class="btn btn-ghost btn-compact" id="target-clipboard" type="button">從剪貼簿貼上</button>
+              <button class="btn btn-primary btn-compact" id="target-parse-json" type="button">解析</button>
+            </div>
+          </div>
+          <input class="file-input" id="target-input" type="file" accept=".csv,.xlsx,.xls,.json">
         </div>
       </div>
       <div class="actions">
@@ -345,16 +387,16 @@
         </button>
       </div>
       <div class="stats">
-        <div class="stat"><div class="stat-label">來源唯一代號</div><div class="stat-value" id="source-count">0</div></div>
-        <div class="stat"><div class="stat-label">US 唯一代號</div><div class="stat-value" id="target-count">0</div></div>
-        <div class="stat missing"><div class="stat-label">US 缺少</div><div class="stat-value" id="missing-count">0</div></div>
-        <div class="stat extra"><div class="stat-label">US 多出</div><div class="stat-value" id="extra-count">0</div></div>
+        <div class="stat"><div class="stat-label">資料 A 唯一代號</div><div class="stat-value" id="source-count">0</div></div>
+        <div class="stat"><div class="stat-label">資料 B 唯一代號</div><div class="stat-value" id="target-count">0</div></div>
+        <div class="stat missing"><div class="stat-label">僅在 A</div><div class="stat-value" id="missing-count">0</div></div>
+        <div class="stat extra"><div class="stat-label">僅在 B</div><div class="stat-value" id="extra-count">0</div></div>
       </div>
       <div class="table-section">
         <div class="table-toolbar">
           <div class="tabs" role="tablist" aria-label="結果類型">
-            <button class="tab active" id="missing-tab" type="button" role="tab" aria-selected="true">US 缺少<span class="tab-count" id="missing-tab-count">0</span></button>
-            <button class="tab" id="extra-tab" type="button" role="tab" aria-selected="false" tabindex="-1">US 多出<span class="tab-count" id="extra-tab-count">0</span></button>
+            <button class="tab active" id="missing-tab" type="button" role="tab" aria-selected="true">僅在 A<span class="tab-count" id="missing-tab-count">0</span></button>
+            <button class="tab" id="extra-tab" type="button" role="tab" aria-selected="false" tabindex="-1">僅在 B<span class="tab-count" id="extra-tab-count">0</span></button>
           </div>
           <div class="search-shell">
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
@@ -371,7 +413,7 @@
 
   <script src="./xlsx.full.min.js"></script>
   <script>
-    const state = { source: null, target: null, result: null, activeTab: 'missing', tokens: { source: 0, target: 0 } };
+    const state = { source: null, target: null, result: null, activeTab: 'missing', modes: { source: 'file', target: 'file' }, tokens: { source: 0, target: 0 } };
     const $ = id => document.getElementById(id);
     const number = new Intl.NumberFormat('zh-Hant');
     const maxPreviewRows = 300;
@@ -384,6 +426,8 @@
 
     function setZoneState(kind, mode) {
       const zone = $(`${kind}-zone`);
+      zone.hidden = false;
+      $(`${kind}-paste`).hidden = true;
       zone.classList.remove('loaded', 'loading', 'error', 'dragging');
       if (mode !== 'empty') zone.classList.add(mode);
       for (const name of ['empty', 'loading', 'loaded', 'error']) {
@@ -439,9 +483,127 @@
       return data;
     }
 
+    function isPlainObject(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+      const prototype = Object.getPrototypeOf(value);
+      return prototype === Object.prototype || prototype === null;
+    }
+
+    function cleanJSONHeader(value) {
+      return String(value ?? '').replace(/^\uFEFF/, '').trim();
+    }
+
+    function isSymbolHeader(value) {
+      return cleanJSONHeader(value).toLowerCase() === 'symbol';
+    }
+
+    function normalizeJSONValue(value) {
+      if (value == null) return '';
+      return typeof value === 'object' ? JSON.stringify(value) : value;
+    }
+
+    function finalizeJSONData(name, headers, symbolHeader, records, rowNumbers) {
+      if (!symbolHeader) throw new Error('JSON 找不到 symbol 欄位。');
+      const data = { file: { name }, headers, symbolHeader, records, rowNumbers };
+      indexRecords(data);
+      if (!data.bySymbol.size) throw new Error('symbol 欄位中沒有可用的股票代號。');
+      return data;
+    }
+
+    function parseJSONObjectRows(rows, name) {
+      const entries = [];
+      rows.forEach((row, index) => {
+        if (isPlainObject(row)) entries.push({ row, rowNumber: index + 1 });
+      });
+      const headers = [];
+      const seen = new Set();
+      for (const { row } of entries) {
+        for (const key of Object.keys(row)) {
+          if (!seen.has(key)) {
+            seen.add(key);
+            headers.push(key);
+          }
+        }
+      }
+      const symbolHeader = headers.find(isSymbolHeader);
+      const records = entries.map(({ row }) => {
+        const record = Object.create(null);
+        for (const header of headers) record[header] = '';
+        for (const [key, value] of Object.entries(row)) record[key] = normalizeJSONValue(value);
+        return record;
+      });
+      return finalizeJSONData(name, headers, symbolHeader, records, entries.map(entry => entry.rowNumber));
+    }
+
+    function arrayHasSymbol(rows) {
+      let inspected = 0;
+      for (const row of rows) {
+        if (!isPlainObject(row)) continue;
+        inspected++;
+        if (Object.keys(row).some(isSymbolHeader)) return true;
+        if (inspected >= 20) break;
+      }
+      return false;
+    }
+
+    function parseJSONRows(rows, name) {
+      let headerIndex = -1;
+      let symbolIndex = -1;
+      const limit = Math.min(rows.length, 20);
+      for (let index = 0; index < limit; index++) {
+        if (!Array.isArray(rows[index])) continue;
+        const indexInRow = rows[index].findIndex(isSymbolHeader);
+        if (indexInRow !== -1) {
+          headerIndex = index;
+          symbolIndex = indexInRow;
+          break;
+        }
+      }
+      if (headerIndex === -1) throw new Error('JSON 找不到 symbol 欄位。');
+      const seen = new Map();
+      const headers = rows[headerIndex].map((header, index) => {
+        const base = cleanJSONHeader(header) || `Column ${index + 1}`;
+        const count = (seen.get(base) || 0) + 1;
+        seen.set(base, count);
+        return count === 1 ? base : `${base}_${count}`;
+      });
+      const records = [];
+      const rowNumbers = [];
+      for (let index = headerIndex + 1; index < rows.length; index++) {
+        const row = rows[index];
+        if (!Array.isArray(row) || !row.some(cell => String(cell ?? '').trim() !== '')) continue;
+        const record = Object.create(null);
+        headers.forEach((header, column) => { record[header] = normalizeJSONValue(row[column]); });
+        records.push(record);
+        rowNumbers.push(index + 1);
+      }
+      return finalizeJSONData(name, headers, headers[symbolIndex], records, rowNumbers);
+    }
+
+    function parseJSON(text, name = '貼上的 JSON') {
+      const cleaned = String(text ?? '').trim().replace(/^\uFEFF/, '').trim();
+      if (!cleaned) throw new Error('JSON 內容為空。');
+      let parsed;
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch {
+        throw new Error('JSON 格式無效。');
+      }
+      if (Array.isArray(parsed)) {
+        return parsed.some(isPlainObject) ? parseJSONObjectRows(parsed, name) : parseJSONRows(parsed, name);
+      }
+      if (isPlainObject(parsed)) {
+        for (const value of Object.values(parsed)) {
+          if (Array.isArray(value) && arrayHasSymbol(value)) return parseJSONObjectRows(value, name);
+        }
+      }
+      throw new Error('JSON 找不到 symbol 欄位。');
+    }
+
     async function parseFile(file) {
+      if (!/\.(csv|xlsx|xls|json)$/i.test(file.name)) throw new Error('格式不支援，請選擇 CSV、XLSX、XLS 或 JSON 檔案。');
+      if (/\.json$/i.test(file.name)) return parseJSON(await file.text(), file.name);
       if (typeof XLSX === 'undefined') throw new Error('Excel 解析元件未載入。');
-      if (!/\.(csv|xlsx|xls)$/i.test(file.name)) throw new Error('格式不支援，請選擇 CSV、XLSX 或 XLS 檔案。');
       const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false, raw: /\.csv$/i.test(file.name) });
       const located = locateSymbolHeader(workbook);
       const headerRow = located.rows[located.rowIndex];
@@ -468,16 +630,34 @@
       return data;
     }
 
-    async function loadFile(kind, file) {
-      if (!file) return;
+    function invalidateSlot(kind) {
       const token = ++state.tokens[kind];
       state[kind] = null;
       state.result = null;
       $('results').hidden = true;
       $('compare-button').disabled = true;
       setStatus('');
-      $(`${kind}-loading-name`).textContent = `正在讀取 ${file.name}…`;
+      return token;
+    }
+
+    function beginLoad(kind, label) {
+      const token = invalidateSlot(kind);
+      $(`${kind}-loading-name`).textContent = label;
       setZoneState(kind, 'loading');
+      return token;
+    }
+
+    function showLoadError(kind, name, message) {
+      $(`${kind}-error-name`).textContent = name;
+      $(`${kind}-error-name`).title = name;
+      $(`${kind}-error-message`).textContent = message;
+      setZoneState(kind, 'error');
+      updateReadyState();
+    }
+
+    async function loadFile(kind, file) {
+      if (!file) return;
+      const token = beginLoad(kind, `正在讀取 ${file.name}…`);
       try {
         await new Promise(resolve => setTimeout(resolve, 30));
         const data = await parseFile(file);
@@ -487,12 +667,80 @@
         updateReadyState();
       } catch (error) {
         if (token !== state.tokens[kind]) return;
-        $(`${kind}-error-name`).textContent = file.name;
-        $(`${kind}-error-name`).title = file.name;
-        $(`${kind}-error-message`).textContent = error.message;
-        setZoneState(kind, 'error');
-        updateReadyState();
+        showLoadError(kind, file.name, error.message);
       }
+    }
+
+    async function loadJSON(kind, text) {
+      const token = beginLoad(kind, '正在解析 JSON…');
+      try {
+        await new Promise(resolve => setTimeout(resolve, 30));
+        const data = parseJSON(text);
+        if (token !== state.tokens[kind]) return;
+        state[kind] = data;
+        $(`${kind}-json-input`).value = '';
+        renderLoadedFile(kind);
+        updateReadyState();
+      } catch (error) {
+        if (token !== state.tokens[kind]) return;
+        showLoadError(kind, '貼上的 JSON', error.message);
+      }
+    }
+
+    function updateModeButtons(kind) {
+      for (const mode of ['file', 'json']) {
+        const active = state.modes[kind] === mode;
+        $(`${kind}-${mode}-mode`).classList.toggle('active', active);
+        $(`${kind}-${mode}-mode`).setAttribute('aria-pressed', String(active));
+      }
+    }
+
+    function clearSlot(kind, clearText = true) {
+      invalidateSlot(kind);
+      $(`${kind}-input`).value = '';
+      if (clearText) $(`${kind}-json-input`).value = '';
+      updateReadyState();
+    }
+
+    function setInputMode(kind, mode) {
+      if (state.modes[kind] === mode) return;
+      state.modes[kind] = mode;
+      clearSlot(kind);
+      updateModeButtons(kind);
+      if (mode === 'file') {
+        setZoneState(kind, 'empty');
+      } else {
+        $(`${kind}-zone`).hidden = true;
+        $(`${kind}-paste`).hidden = false;
+      }
+    }
+
+    function openJSONEditor(kind) {
+      clearSlot(kind, false);
+      $(`${kind}-zone`).hidden = true;
+      $(`${kind}-paste`).hidden = false;
+    }
+
+    async function readClipboard(kind) {
+      const token = state.tokens[kind];
+      let text;
+      try {
+        if (!navigator.clipboard?.readText) throw new Error();
+        text = await navigator.clipboard.readText();
+      } catch {
+        if (token === state.tokens[kind] && state.modes[kind] === 'json') {
+          invalidateSlot(kind);
+          showLoadError(kind, '貼上的 JSON', '無法讀取剪貼簿。');
+        }
+        return;
+      }
+      if (token !== state.tokens[kind] || state.modes[kind] !== 'json') return;
+      if (!text.trim()) {
+        invalidateSlot(kind);
+        showLoadError(kind, '貼上的 JSON', '剪貼簿沒有內容。');
+        return;
+      }
+      await loadJSON(kind, text);
     }
 
     function updateReadyState() {
@@ -634,24 +882,25 @@
         const summaryRows = [
           ['項目', '結果'],
           ['產生時間', new Date().toLocaleString('zh-Hant')],
-          ['來源檔案', state.source.file.name],
-          ['US code table 檔案', state.target.file.name],
-          ['來源資料列數', state.source.records.length],
-          ['US 資料列數', state.target.records.length],
-          ['來源唯一代號數', state.source.bySymbol.size],
-          ['US 唯一代號數', state.target.bySymbol.size],
+          ['資料 A', state.source.file.name],
+          ['資料 B', state.target.file.name],
+          ['資料 A 資料列數', state.source.records.length],
+          ['資料 B 資料列數', state.target.records.length],
+          ['資料 A 唯一代號數', state.source.bySymbol.size],
+          ['資料 B 唯一代號數', state.target.bySymbol.size],
           ['共同代號數', state.result.matched.length],
-          ['US 缺少代號數', state.result.missing.length],
-          ['US 多出代號數', state.result.extra.length],
-          ['缺少代號', state.result.missing.map(item => item.symbol).join(', ')],
+          ['僅在 A 代號數', state.result.missing.length],
+          ['僅在 B 代號數', state.result.extra.length],
+          ['僅在 A 代號', state.result.missing.map(item => item.symbol).join(', ')],
+          ['僅在 B 代號', state.result.extra.map(item => item.symbol).join(', ')],
           ['比對規則', `去除前後空白；${$('ignore-case').checked ? '忽略大小寫' : '區分大小寫'}；每個唯一代號保留原檔第一列`]
         ];
         const summary = XLSX.utils.aoa_to_sheet(summaryRows);
         summary['!cols'] = [{ wch: 24 }, { wch: 100 }];
         XLSX.utils.book_append_sheet(workbook, summary, 'Summary');
-        addSheet(workbook, 'Missing in us_codetable', state.result.missing, state.source);
-        addSheet(workbook, 'Extra in us_codetable', state.result.extra, state.target);
-        XLSX.writeFile(workbook, 'NDAQ_US_codetable_comparison.xlsx', { compression: true });
+        addSheet(workbook, 'Only in A', state.result.missing, state.source);
+        addSheet(workbook, 'Only in B', state.result.extra, state.target);
+        XLSX.writeFile(workbook, 'stock_symbol_comparison.xlsx', { compression: true });
         setStatus('');
         showDownloadFeedback('已匯出', true);
       } catch (error) {
@@ -661,14 +910,15 @@
     }
 
     function reset() {
-      state.tokens.source++;
-      state.tokens.target++;
       state.source = null;
       state.target = null;
       state.result = null;
       state.activeTab = 'missing';
       for (const kind of ['source', 'target']) {
-        $(`${kind}-input`).value = '';
+        clearSlot(kind);
+        state.modes[kind] = 'file';
+        updateModeButtons(kind);
+        $(`${kind}-error-message`).textContent = '';
         setZoneState(kind, 'empty');
       }
       $('compare-button').disabled = true;
@@ -686,16 +936,23 @@
       const zone = $(`${kind}-zone`);
       const input = $(`${kind}-input`);
       input.addEventListener('change', () => loadFile(kind, input.files[0]));
+      zone.addEventListener('click', event => {
+        if (state.modes[kind] === 'json') {
+          event.preventDefault();
+          openJSONEditor(kind);
+        }
+      });
       zone.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          input.click();
+          if (state.modes[kind] === 'json') openJSONEditor(kind);
+          else input.click();
         }
       });
       for (const eventName of ['dragenter', 'dragover']) {
         zone.addEventListener(eventName, event => {
           event.preventDefault();
-          zone.classList.add('dragging');
+          if (state.modes[kind] === 'file') zone.classList.add('dragging');
         });
       }
       for (const eventName of ['dragleave', 'drop']) {
@@ -704,11 +961,26 @@
           zone.classList.remove('dragging');
         });
       }
-      zone.addEventListener('drop', event => loadFile(kind, event.dataTransfer.files[0]));
+      zone.addEventListener('drop', event => {
+        if (state.modes[kind] === 'file') loadFile(kind, event.dataTransfer.files[0]);
+      });
+    }
+
+    function setupJSONInput(kind) {
+      $(`${kind}-file-mode`).addEventListener('click', () => setInputMode(kind, 'file'));
+      $(`${kind}-json-mode`).addEventListener('click', () => setInputMode(kind, 'json'));
+      $(`${kind}-json-input`).addEventListener('paste', event => {
+        event.preventDefault();
+        loadJSON(kind, event.clipboardData?.getData('text') || '');
+      });
+      $(`${kind}-clipboard`).addEventListener('click', () => readClipboard(kind));
+      $(`${kind}-parse-json`).addEventListener('click', () => loadJSON(kind, $(`${kind}-json-input`).value));
     }
 
     setupDropzone('source');
     setupDropzone('target');
+    setupJSONInput('source');
+    setupJSONInput('target');
     $('compare-button').addEventListener('click', () => compare());
     $('download-button').addEventListener('click', downloadExcel);
     $('reset-button').addEventListener('click', reset);
